@@ -47,6 +47,7 @@ const REF = "macoucuuhxtmvihabcde";
 assert.equal(validate({ NEXT_PUBLIC_SUPABASE_URL: `https://supabase.com/dashboard/project/${REF}/settings/api-keys` }).clean.NEXT_PUBLIC_SUPABASE_URL, `https://${REF}.supabase.co`);
 assert.equal(validate({ NEXT_PUBLIC_SUPABASE_URL: REF }).clean.NEXT_PUBLIC_SUPABASE_URL, `https://${REF}.supabase.co`);
 assert.equal(validate({ NEXT_PUBLIC_SUPABASE_URL: `https://${REF}.supabase.co/` }).clean.NEXT_PUBLIC_SUPABASE_URL, `https://${REF}.supabase.co`);
+assert.equal(validate({ NEXT_PUBLIC_SUPABASE_URL: `https://${REF}.supabase.co/rest/v1/` }).clean.NEXT_PUBLIC_SUPABASE_URL, `https://${REF}.supabase.co`);
 assert.equal(validate({ NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" }).clean.NEXT_PUBLIC_SUPABASE_URL, "http://127.0.0.1:54321");
 
 // The database password goes into the connection string, URL-encoded, and is never saved on its own.

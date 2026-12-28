@@ -84,8 +84,9 @@ const quote = (v: string) => (/[\s#$]/.test(v) ? `"${v.replace(/\$/g, "\\$")}"` 
 // Every value is checked before anything touches the disk. Returns per-key errors.
 // The Project URL is https://<ref>.supabase.co, and the ref is also in the browser's address bar on any page of the
 // project in Supabase's dashboard. So that address, or the bare ref, is accepted and turned into the Project URL.
+// A pasted API address such as https://<ref>.supabase.co/rest/v1 loses its path too.
 export function supabaseUrl(v: string) {
-  const ref = v.match(/supabase\.com\/dashboard\/project\/([a-z0-9]{20})\b/)?.[1] ?? v.match(/^([a-z0-9]{20})$/)?.[1];
+  const ref = v.match(/supabase\.com\/dashboard\/project\/([a-z0-9]{20})\b/)?.[1] ?? v.match(/^([a-z0-9]{20})$/)?.[1] ?? v.match(/^https:\/\/([a-z0-9]{20})\.supabase\.co\b/)?.[1];
   return ref ? `https://${ref}.supabase.co` : v.replace(/\/+$/, "");
 }
 
