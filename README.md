@@ -4,7 +4,7 @@
 
 See where your money goes, get a plan for it, and ask your own AI about it. Your bank data stays in your own database.
 
-Next.js 15, Supabase, Plaid. Free to run. AI uses the app you already pay for, with no API keys.
+Next.js 15, Supabase and optional bank feeds. AI uses the app you already pay for, with no API keys.
 
 ## Run it on your computer
 
@@ -17,23 +17,34 @@ curl -fsSL https://raw.githubusercontent.com/nagadharsai/pocketplan/main/install
 This puts PocketPlan in `~/pocketplan` and opens a setup page. Paste in your keys there, one step at a time:
 
 1. **Supabase** (free): your database and sign-in.
-2. **Plaid** (free for test banks): your bank connection.
+2. **Bank connection** (optional). Choose **Continue without bank keys** to import statements, or configure a supported provider. Plaid Sandbox uses fictional accounts.
 3. **AI** (optional): PocketPlan finds Claude Code, Codex, Gemini CLI, opencode or a local model on your computer. Or connect OpenRouter in one click.
 
 To start it again: open a new Terminal window and type `pocketplan`.
 
 On Windows: `git clone https://github.com/nagadharsai/pocketplan`, then `npm run app` in that folder.
 
+## Use statements without a bank connection
+
+After Supabase and the database are ready, choose **Continue without bank keys**. Sign in, confirm your country and select **Import a bank statement**. Existing users can open **Accounts → Add account → Import a statement**.
+
+1. Export posted transactions for one account. Choose a CSV, OFX, QFX, QIF or text PDF. Check the currency, date order and purchase signs in the preview. CSV exports with explicit pending status or pending flags skip those rows. Other layouts may lack a status field.
+2. Choose the destination account. Confirming saves transaction details to the configured Supabase database. The original statement file is read in your browser.
+3. When the next file arrives, select the same account. Matching import keys in that account are skipped. A new account, a changed description or a changed date can create duplicates. Review overlaps before mixing sources.
+
+This path has no automatic bank feed. The app still needs Supabase. For a personal deployment, keep sign-ups closed after creating your account. Use a separate database and credentials for any shared deployment.
+
 ## Put it online
 
 Use it from your phone, on a site only you own.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnagadharsai%2Fpocketplan&project-name=pocketplan&repository-name=pocketplan&env=NEXT_PUBLIC_SUPABASE_URL%2CNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY%2CSUPABASE_SERVICE_ROLE_KEY%2CSUPABASE_DB_URL%2CPLAID_CLIENT_ID%2CPLAID_SECRET%2CPLAID_ENV&envDescription=Your+Supabase+project+and+Plaid+keys.+Only+your+copy+of+PocketPlan+sees+them.&envLink=https%3A%2F%2Fgithub.com%2Fnagadharsai%2Fpocketplan%23put-it-online&envDefaults=%7B%22PLAID_ENV%22%3A%22sandbox%22%7D)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnagadharsai%2Fpocketplan&project-name=pocketplan&repository-name=pocketplan&env=NEXT_PUBLIC_SUPABASE_URL%2CNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY%2CSUPABASE_SERVICE_ROLE_KEY%2CSUPABASE_DB_URL&envDescription=Your+Supabase+project+keys.+Only+your+copy+of+PocketPlan+sees+them.&envLink=https%3A%2F%2Fgithub.com%2Fnagadharsai%2Fpocketplan%23put-it-online)
 
-1. Create a free [Supabase](https://supabase.com/dashboard/new) project and get [Plaid keys](https://dashboard.plaid.com/developers/keys).
+1. Create a [Supabase](https://supabase.com/dashboard/new) project. [Plaid keys](https://dashboard.plaid.com/developers/keys) are optional when importing statements.
 2. Press the button and paste them in. `SUPABASE_DB_URL` is under Supabase, Connect, Session pooler. PocketPlan creates its tables as it builds.
-3. Open your new site. It shows one step to do in Supabase before your first sign-in.
-4. Sign in once, then turn off "Allow new users to sign up" under Authentication, Sign In / Providers, so nobody else can use your copy.
+3. To enable Plaid later, add `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV` in Vercel and redeploy. Start with `sandbox`. Review provider approval and pricing before using real accounts.
+4. Open your new site. It shows one step to do in Supabase before your first sign-in.
+5. Sign in once, then turn off "Allow new users to sign up" under Authentication, Sign In / Providers, so nobody else can use your copy.
 
 **AI on an online copy:** connect OpenRouter in one click. Or, to use your Claude or opencode plan, press **Connect my computer** on Connect your AI and run the command it gives you. Your AI login stays on your computer. AI answers while that command is running.
 

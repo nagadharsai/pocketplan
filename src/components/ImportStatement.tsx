@@ -22,7 +22,7 @@ const ORDERS: { value: DateOrder; label: string }[] = [
 // "Import a bank statement": CSV, OFX or QIF from any bank. Rows are manual, keyed so a second import of the
 // same file adds nothing (transactions.import_key, migration 0016). Goes into a manual account or a new one.
 // trigger: draw your own opener (the Add accounts card) instead of the button.
-export function ImportStatement({ accounts, locale, currency, link = false, trigger }: { accounts: Acct[]; locale: string; currency: string; link?: boolean; trigger?: (open: () => void) => React.ReactNode }) {
+export function ImportStatement({ accounts, locale, currency, link = false, trigger, onImported }: { onImported?: () => void; accounts: Acct[]; locale: string; currency: string; link?: boolean; trigger?: (open: () => void) => React.ReactNode }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState("");
@@ -35,10 +35,10 @@ export function ImportStatement({ accounts, locale, currency, link = false, trig
   const [pdfFile, setPdfFile] = useState<File | null>(null); // a locked PDF waiting for its password
   const [pdfPass, setPdfPass] = useState("");
 
-  const result = useMemo((): { rows: Row[]; skipped: number } => {
-    if (!parsed) return { rows: [], skipped: 0 };
-    if (parsed.kind !== "csv") return { rows: parsed.rows, skipped: 0 };
-    return m ? applyMapping(parsed.table, m, locale) : { rows: [], skipped: 0 };
+  const result = useMemo((): { rows: Row[]; skipped: number; pending: number } => {
+    if (!parsed) return { rows: [], skipped: 0, pending: 0 };
+    if (parsed.kind !== "csv") return { rows: parsed.rows, skipped: 0, pending: 0 };
+    return m ? applyMapping(parsed.table, m, locale) : { rows: [], skipped: 0, pending: 0 };
   }, [parsed, m, locale]);
   const fmt = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency }), [locale, currency]);
 
@@ -87,12 +87,26 @@ export function ImportStatement({ accounts, locale, currency, link = false, trig
   }
 
   async function choose(f: File | undefined) {
-    if (!f) return;
+    if (!f || busy) return;
+    // Never leave the last file ready to submit when a replacement cannot be read.
+    setParsed(null);
+    setM(null);
+    setPdfFile(null);
+    setPdfPass("");
+    setFile("");
     setErr("");
     const pdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
     if (f.size > (pdf ? 25e6 : 5e6)) return setErr(`That file is over ${pdf ? 25 : 5} MB. Export a shorter date range.`);
     if (pdf) return readPdf(f);
-    const p = parseStatement(await f.text(), f.name, locale);
+    let p: Parsed;
+    setBusy(true);
+    try {
+      p = parseStatement(await f.text(), f.name, locale);
+    } catch {
+      return setErr("Could not read this file. Try a fresh export.");
+    } finally {
+      setBusy(false);
+    }
     if (p.kind === "csv" && !p.table.rows.length) return setErr("No dated rows found. Is this a bank statement export?");
     setFile(f.name);
     setNewName(f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 60) || "Imported account");
@@ -137,6 +151,7 @@ export function ImportStatement({ accounts, locale, currency, link = false, trig
     const dupes = rows.length - added;
     toast(`${added} added${dupes ? `, ${dupes} already there` : ""}`);
     reset();
+    onImported?.();
     router.refresh();
   }
 
@@ -163,11 +178,11 @@ export function ImportStatement({ accounts, locale, currency, link = false, trig
               <div className="card-title">Import a bank statement</div>
               <button type="button" aria-label="Close" onClick={reset} className="p-2 -mr-2 rounded-full hover:bg-[var(--hover)]"><X size={18} /></button>
             </div>
-            <p className="text-sm text-muted">Log in to your bank on a computer, open the account and look for Statements or Download. CSV, OFX, QIF and PDF all work. A PDF stays on this device. Importing the same file again adds nothing new.</p>
+            <p className="text-sm text-muted">Choose one account’s posted activity in CSV, OFX, QFX, QIF or text PDF format. The file is read in this browser. Confirming saves the transaction details to your PocketPlan database. For later updates, choose the same account to skip matching entries.</p>
 
             <label className="block space-y-1.5">
               <span className="text-sm font-medium">Statement file</span>
-              <input data-autofocus type="file" accept=".csv,.txt,.ofx,.qfx,.qif,.pdf,text/csv,application/pdf" onChange={(e) => choose(e.target.files?.[0])} className="select file:mr-3 file:rounded-full file:border-0 file:bg-canvas file:px-3 file:py-1 file:text-sm" />
+              <input data-autofocus disabled={busy} type="file" accept=".csv,.txt,.ofx,.qfx,.qif,.pdf,text/csv,application/pdf" onChange={(e) => choose(e.target.files?.[0])} className="select file:mr-3 file:rounded-full file:border-0 file:bg-canvas file:px-3 file:py-1 file:text-sm" />
             </label>
             {pdfFile && (
               <form onSubmit={(e) => { e.preventDefault(); readPdf(pdfFile, pdfPass); }} className="space-y-2">
@@ -182,7 +197,7 @@ export function ImportStatement({ accounts, locale, currency, link = false, trig
             {parsed && (
               <>
                 <p className="text-sm text-muted">
-                  {file}: {/\.pdf$/i.test(file) ? "PDF" : parsed.kind.toUpperCase()}, {result.rows.length} transactions{result.skipped ? `, ${result.skipped} rows skipped (no date or amount)` : ""}.
+                  {file}: {/\.pdf$/i.test(file) ? "PDF" : parsed.kind.toUpperCase()}, {result.rows.length} transactions{result.pending ? `, ${result.pending} pending skipped` : ""}{result.skipped ? `, ${result.skipped} rows skipped (no date or amount)` : ""}.
                 </p>
 
                 {m && (
