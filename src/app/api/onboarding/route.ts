@@ -36,6 +36,8 @@ export async function GET() {
 
   const oldest = (first?.[0]?.date as string | undefined) ?? null;
   if (!(items ?? []).length && !own.length) return NextResponse.json({ ...base, status: "none" });
+  // A manual account may have no rows. Polling a bank cannot fill it.
+  if (!(items ?? []).length && !oldest) return NextResponse.json({ ...base, status: "thin" });
   if ((items ?? []).some((i) => !i.last_synced_at) || !oldest) return NextResponse.json({ ...base, status: "importing" });
 
   // The biggest category in the last full month the history covers, against its average over the full months before it.

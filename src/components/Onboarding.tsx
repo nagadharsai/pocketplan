@@ -8,6 +8,7 @@ import { Welcome } from "@/components/CountryPicker";
 import { GoalPicker, type DraftPlan } from "@/components/GoalPicker";
 import { DemoBankButton } from "@/components/DemoBank";
 import { FeedConnect } from "@/components/FeedConnect";
+import { ImportStatement } from "@/components/ImportStatement";
 import { Logo } from "@/components/Logo";
 import { linkedText, useAkahu, useLinkBank } from "@/components/PlaidButtons";
 import type { Profile } from "@/components/ProfileForm";
@@ -44,7 +45,9 @@ const Skip = ({ onClick, label = "Skip for now" }: { onClick: () => void; label?
   <button type="button" onClick={onClick} className="text-sm text-muted underline underline-offset-4 hover:text-ink">{label}</button>
 );
 
-function BankStep({ choices, country, info, next, reload }: { choices: AddChoices; country: string; info: Info | null; next: () => void; reload: () => void }) {
+type ManualAccount = { id: string; label: string };
+
+function BankStep({ accounts, currency, choices, country, info, next, reload }: { accounts: ManualAccount[]; currency?: string; choices: AddChoices; country: string; info: Info | null; next: () => void; reload: () => void }) {
   const link = useLinkBank(undefined, { quiet: true });
   const akahu = useAkahu();
   const busy = link.busy || akahu.busy;
@@ -62,9 +65,10 @@ function BankStep({ choices, country, info, next, reload }: { choices: AddChoice
     return () => clearInterval(t);
   }, [busy]);
   const linked = info?.accounts ?? 0;
+  const region = countryOf(country);
   return (
     <div className="space-y-5">
-      <Head title="Link your bank" body="PocketPlan reads your transactions through a secure link to find where your money goes. It can't move money." />
+      <Head title="Add your transactions" body="Import a statement without linking a bank. You can add another file whenever you want to update your history." />
       {busy ? (
         <div className="space-y-3" role="status" aria-live="polite">
           <div className="flex justify-between text-sm"><span className="font-medium">Importing transactions...</span><span className="text-muted tabular">{secs} s</span></div>
@@ -76,15 +80,17 @@ function BankStep({ choices, country, info, next, reload }: { choices: AddChoice
           {(link.result || linked > 0) && (
             <p className="flex items-center gap-2 text-sm" role="status">
               <Check size={16} className="text-brand shrink-0" />
-              {link.result ? linkedText(link.result) : `${plural(linked, "account")} linked`}
+              {link.result ? linkedText(link.result) : `${plural(linked, "account")} added`}
             </p>
           )}
           <div className="flex flex-col gap-3">
+            <ImportStatement accounts={accounts} locale={region.locale} currency={currency || region.currency} onImported={reload}
+              trigger={(open) => <button type="button" className={linked || choices.bank || choices.feeds.length ? "btn" : "btn-primary"} onClick={open}>Import a bank statement</button>} />
             {choices.feeds.map((f) => <FeedConnect key={f} id={f} country={country} />)}
             {choices.bank === "plaid" && <button onClick={() => link.start()} className={linked ? "btn" : "btn-primary"}>{linked ? "Link another bank" : "Link a bank or card"}</button>}
             {choices.bank === "akahu" && <button onClick={akahu.start} className={linked ? "btn" : "btn-primary"}>Link your NZ banks</button>}
             {choices.sandbox && <button onClick={() => link.start(true)} className="btn">Use a test bank</button>}
-            {choices.demo && !linked && <DemoBankButton primary={!choices.bank} onDone={reload} />}
+            {choices.demo && !linked && <DemoBankButton onDone={reload} />}
             {linked > 0 && <button onClick={next} className="btn-primary">Continue</button>}
           </div>
           {(link.error || akahu.error) && <p className="text-sm text-bad">{link.error || akahu.error}</p>}
@@ -149,8 +155,8 @@ function ResultStep({ finish, back }: { finish: (href: string) => void; back: ()
   if (info.status === "none")
     return (
       <div className="space-y-5">
-        <Head title="Link a bank to see your first result" body="PocketPlan finds one useful fact in your own transactions, like what your subscriptions cost a year." />
-        <div className="flex flex-wrap gap-3"><button onClick={back} className="btn-primary">Link a bank</button>{dash}</div>
+        <Head title="Add transactions to see your first result" body="PocketPlan finds one useful fact in your own transactions, like what your subscriptions cost a year." />
+        <div className="flex flex-wrap gap-3"><button onClick={back} className="btn-primary">Add transactions</button>{dash}</div>
       </div>
     );
   if (info.status !== "ready" || !info.fact)
@@ -177,7 +183,7 @@ function ResultStep({ finish, back }: { finish: (href: string) => void; back: ()
   );
 }
 
-export function Onboarding({ profile: initial, start, setupCountry, choices }: { profile: Profile; start: Step; setupCountry?: string; choices: AddChoices }) {
+export function Onboarding({ accounts, profile: initial, start, setupCountry, choices }: { accounts: ManualAccount[]; profile: Profile; start: Step; setupCountry?: string; choices: AddChoices }) {
   const router = useRouter();
   // Setup step 3 already asked where they live: save that and start at the bank step.
   const preset = start === "country" && setupCountry ? { ...initial, country: setupCountry, currency: countryOf(setupCountry).currency, onboarding: "bank" } : null;
@@ -220,7 +226,7 @@ export function Onboarding({ profile: initial, start, setupCountry, choices }: {
       )}
       <div className="card p-6 md:p-8">
         {step === "country" && <Welcome profile={profile} onDone={(p) => { setProfile(p); setStep("bank"); router.refresh(); }} />}
-        {step === "bank" && <BankStep choices={choices} country={countryOf(profile.country).code} info={info} next={() => save()} reload={() => load().then(setInfo)} />}
+        {step === "bank" && <BankStep accounts={accounts} currency={profile.currency} choices={choices} country={countryOf(profile.country).code} info={info} next={() => save()} reload={() => load().then(setInfo)} />}
         {step === "goal" && <GoalStep profile={profile} save={save} />}
         {step === "result" && <ResultStep finish={finish} back={() => { const p = { ...profile, onboarding: "bank" }; setProfile(p); setStep("bank"); write(p); }} />}
       </div>
