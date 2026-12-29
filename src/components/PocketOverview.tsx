@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, Pause, Play, Shuffle } from "lucide-react";
 import { useMoney } from "./Money";
+import { usePrivacy } from "./PrivacyMask";
 import { plotAmounts, type OverviewTrend } from "@/lib/overview-trend";
 import s from "./PocketOverview.module.css";
 
@@ -106,8 +108,21 @@ export function PocketOverview({picture, day, trend}: Props) {
   const {money,dateLabel} = useMoney();
   const weekday = new Date(day+"T00:00:00Z").getUTCDay();
   const [preview,setPreview] = useState(0);
-  const [paused,setPaused] = useState(false);
-  const [hidden,setHidden] = useState(false);
+  // Hide and pause are saved device preferences (PrivacyMask.tsx), shared with Data & privacy.
+  const {hide:hidden, setHide:setHidden, paused, setPaused} = usePrivacy();
+  const router = useRouter();
+  // A new local day (midnight, a time zone change, or coming back to a tab left open) reloads the server data.
+  // router.refresh keeps client state, so a half-done edit elsewhere on the page is not lost.
+  useEffect(() => {
+    const local = () => new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const check = () => { if (document.visibilityState === "visible" && local() !== day) router.refresh(); };
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime() + 1000;
+    const t = setTimeout(check, Math.min(midnight, 2 ** 31 - 1));
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", check); window.removeEventListener("focus", check); };
+  }, [day, router]);
   const index = (weekday + preview) % scenes.length;
   const amount = (n:number|null) => hidden ? "••••" : n == null ? "Unknown" : money(n);
   return <section className={s.root} aria-label="Monthly overview" data-paused={paused}>
@@ -116,7 +131,7 @@ export function PocketOverview({picture, day, trend}: Props) {
       <div className={s.top}>
         <h2>{dateLabel(day,{month:"long",year:"numeric"})}</h2>
         <button type="button" aria-pressed={hidden} onClick={() => setHidden(!hidden)}>
-          {hidden ? <Eye size={16}/> : <EyeOff size={16}/>} {hidden ? "Show overview" : "Hide overview"}
+          {hidden ? <Eye size={16}/> : <EyeOff size={16}/>} {hidden ? "Show amounts" : "Hide amounts"}
         </button>
       </div>
       <div className={s.headline}><span>Net this month</span><strong>{amount(picture.left)}</strong></div>

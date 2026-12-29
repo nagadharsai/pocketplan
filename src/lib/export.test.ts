@@ -15,7 +15,7 @@ assert.equal(cell(null), "");
 
 const csv = toCsv([base, { ...base, amount: "-203.66", custom_name: "Demo refund", currency: "eur", ignored: true, manual: false, account: { name: "x", custom_name: "Demo card" } }], "USD");
 const lines = csv.trimEnd().split("\r\n");
-assert.equal(lines[0], "Date,Description,Merchant,Amount,Currency,Category,Account,Note,Source,Status");
+assert.equal(lines[0], "Date,Description,Merchant,Amount (positive = money out),Currency,Category,Account,Note,Source,Status");
 assert.equal(lines[1], "2040-03-03,Sample cafe,,6.35,USD,Dining,Demo checking,,Manual or imported,Posted");
 assert.equal(lines[2], "2040-03-03,Demo refund,,-203.66,EUR,Dining,Demo card,,Linked bank,Hidden");
 assert.equal(toCsv([], "USD").trimEnd().split("\r\n").length, 1);

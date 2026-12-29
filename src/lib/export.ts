@@ -6,7 +6,7 @@ export type ExportRow = {
 };
 
 export const EXPORT_COLS = "date, amount, name, merchant_name, custom_name, currency, note, ignored, pending, manual, category:categories(label), account:accounts(name, custom_name)";
-const HEAD = ["Date", "Description", "Merchant", "Amount", "Currency", "Category", "Account", "Note", "Source", "Status"];
+const HEAD = ["Date", "Description", "Merchant", "Amount (positive = money out)", "Currency", "Category", "Account", "Note", "Source", "Status"];
 
 /** One CSV cell. A cell that a spreadsheet would run as a formula (=, +, -, @, tab, CR) gets a leading quote mark. */
 export function cell(v: string | number | null | undefined) {
