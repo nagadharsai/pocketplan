@@ -146,7 +146,7 @@ export function PocketOverview({picture, day, trend}: Props) {
         </div>
       </div>
     </div>
-    {hidden ? <p className={s.note} role="status">Only this overview is hidden. Other sections still show amounts.</p> :
+    {hidden ? <p className={s.note} role="status">Amounts are hidden on every page of this device. Charts come back when you show amounts.</p> :
       <div className={s.panels}><Trend data={trend} day={day}/><Breakdown picture={picture}/></div>}
   </section>;
 }
