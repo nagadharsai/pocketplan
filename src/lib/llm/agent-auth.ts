@@ -1,4 +1,5 @@
 import "server-only";
+import { deployProfile, userAllowed } from "@/lib/profile";
 import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
@@ -39,7 +40,7 @@ export async function agentClient(token: string | null): Promise<{ supabase: Sup
   if (!e || e.expires < Date.now()) return null;
   const supabase = anon();
   const { data, error } = await supabase.auth.setSession({ access_token: e.access_token, refresh_token: e.refresh_token });
-  if (error || !data.session || !data.user || data.user.id !== e.userId) return null;
+  if (error || !data.session || !data.user || data.user.id !== e.userId || !userAllowed(deployProfile(), data.user.id)) return null;
   e.access_token = data.session.access_token;
   e.refresh_token = data.session.refresh_token;
   return { supabase, user: data.user };

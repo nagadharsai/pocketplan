@@ -1,4 +1,5 @@
 import "server-only";
+import { deployProfile, userAllowed } from "@/lib/profile";
 import { createHash, randomBytes } from "node:crypto";
 import { promptFor } from "@/lib/llm/cli-snapshot";
 import type { ProviderInfo } from "@/lib/llm/config";
@@ -37,7 +38,8 @@ export async function helperUser(request: Request) {
   const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
   if (!token) return null;
   const { data } = await createAdminClient().from("ai_helpers").select("user_id").eq("token_hash", hash(token)).maybeSingle();
-  return (data?.user_id as string | undefined) ?? null;
+  const id = (data?.user_id as string | undefined) ?? null;
+  return id && userAllowed(deployProfile(), id) ? id : null; // personal copy: owner only
 }
 
 /** What the helper offers. Offline helpers still list, not ready, so a saved choice shows how to reconnect. */

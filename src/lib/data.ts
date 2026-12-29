@@ -1,4 +1,5 @@
 import "server-only";
+import { deployProfile, userAllowed } from "@/lib/profile";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { cache } from "react";
@@ -60,7 +61,7 @@ export const getUser = cache(async () => {
   const supabase = await createClient();
   const [{ data }, , tz] = await Promise.all([supabase.auth.getClaims(), ensureRates(createAdminClient()), userTz()]);
   const c = data?.claims;
-  const user = c?.sub ? ({ id: c.sub, email: c.email, user_metadata: c.user_metadata ?? {}, app_metadata: {}, aud: "authenticated", created_at: "" } as User) : null;
+  const user = c?.sub && userAllowed(deployProfile(), c.sub) ? ({ id: c.sub, email: c.email, user_metadata: c.user_metadata ?? {}, app_metadata: {}, aud: "authenticated", created_at: "" } as User) : null;
   fmtBox().f = { ...fmtFor(user?.user_metadata?.profile), tz };
   return { supabase, user };
 });

@@ -28,12 +28,15 @@ On Windows: `git clone https://github.com/nagadharsai/pocketplan`, then `npm run
 
 Use it from your phone, on a site only you own.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnagadharsai%2Fpocketplan&project-name=pocketplan&repository-name=pocketplan&env=NEXT_PUBLIC_SUPABASE_URL%2CNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY%2CSUPABASE_SERVICE_ROLE_KEY%2CSUPABASE_DB_URL%2CPLAID_CLIENT_ID%2CPLAID_SECRET%2CPLAID_ENV&envDescription=Your+Supabase+project+and+Plaid+keys.+Only+your+copy+of+PocketPlan+sees+them.&envLink=https%3A%2F%2Fgithub.com%2Fnagadharsai%2Fpocketplan%23put-it-online&envDefaults=%7B%22PLAID_ENV%22%3A%22sandbox%22%7D)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnagadharsai%2Fpocketplan&project-name=pocketplan&repository-name=pocketplan&env=POCKETPLAN_PROFILE%2CPOCKETPLAN_OWNER_ID%2CNEXT_PUBLIC_SUPABASE_URL%2CNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY%2CSUPABASE_SERVICE_ROLE_KEY%2CSUPABASE_DB_URL%2CPLAID_CLIENT_ID%2CPLAID_SECRET%2CPLAID_ENV&envDescription=Your+Supabase+project+and+Plaid+keys.+Only+your+copy+of+PocketPlan+sees+them.&envLink=https%3A%2F%2Fgithub.com%2Fnagadharsai%2Fpocketplan%23put-it-online&envDefaults=%7B%22PLAID_ENV%22%3A%22sandbox%22%2C%22POCKETPLAN_PROFILE%22%3A%22personal%22%7D)
 
-1. Create a free [Supabase](https://supabase.com/dashboard/new) project and get [Plaid keys](https://dashboard.plaid.com/developers/keys).
-2. Press the button and paste them in. `SUPABASE_DB_URL` is under Supabase, Connect, Session pooler. PocketPlan creates its tables as it builds.
-3. Open your new site. It shows one step to do in Supabase before your first sign-in.
-4. Sign in once, then turn off "Allow new users to sign up" under Authentication, Sign In / Providers, so nobody else can use your copy.
+1. Create a free [Supabase](https://supabase.com/dashboard/new) project. Plaid keys are optional: statement imports work without them.
+2. In Supabase, open Authentication, Users, and add yourself with **Add user, Send invitation**. Copy your user's id (a long code like `1a2b3c4d-...`).
+3. In Authentication, Sign In / Providers, turn off **Allow new users to sign up**.
+4. Press the button. Keep `POCKETPLAN_PROFILE` as `personal` and paste your user id into `POCKETPLAN_OWNER_ID`. `SUPABASE_DB_URL` is under Supabase, Connect, Session pooler. PocketPlan creates its tables as it builds.
+5. Open your new site and sign in with your email. Anyone else is turned away, even with a valid sign-in.
+
+To run a copy for many people instead, use `POCKETPLAN_PROFILE=public` with its own, separate Supabase project. See [docs/DEPLOYMENT-PROFILES.md](docs/DEPLOYMENT-PROFILES.md).
 
 **AI on an online copy:** connect OpenRouter in one click. Or, to use your Claude or opencode plan, press **Connect my computer** on Connect your AI and run the command it gives you. Your AI login stays on your computer. AI answers while that command is running.
 
