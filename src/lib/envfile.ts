@@ -90,10 +90,21 @@ export function supabaseUrl(v: string) {
   return ref ? `https://${ref}.supabase.co` : v.replace(/\/+$/, "");
 }
 
-export function validate(input: Record<string, unknown>): { clean: Record<string, string>; errors: Record<string, string> } {
+/** The saved connection string with its password replaced, for a new password typed on its own. Null if it has none to replace. */
+export function withPassword(url: string, pw: string) {
+  const m = url.match(/^(postgres(?:ql)?:\/\/[^:@/]+:)([^@]*)(@.+)$/);
+  return m ? `${m[1]}${encodeURIComponent(pw)}${m[3]}` : null;
+}
+
+// savedDbUrl: the connection string already saved, so a new password alone still saves (the string isn't shown again once saved).
+export function validate(input: Record<string, unknown>, savedDbUrl?: string): { clean: Record<string, string>; errors: Record<string, string> } {
   const { SUPABASE_DB_PASSWORD: pw, ...updates } = input;
   if (typeof pw === "string" && pw && typeof updates.SUPABASE_DB_URL === "string")
     updates.SUPABASE_DB_URL = updates.SUPABASE_DB_URL.replace(/\[YOUR-PASSWORD\]/gi, encodeURIComponent(pw));
+  else if (typeof pw === "string" && pw && updates.SUPABASE_DB_URL === undefined && savedDbUrl) {
+    const next = withPassword(savedDbUrl.replace(/\[YOUR-PASSWORD\]/gi, "x"), pw);
+    if (next) updates.SUPABASE_DB_URL = next;
+  }
   const clean: Record<string, string> = {};
   const errors: Record<string, string> = {};
   for (const [k, raw] of Object.entries(updates)) {

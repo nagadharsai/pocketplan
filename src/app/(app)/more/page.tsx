@@ -3,10 +3,12 @@ import { DonateLink } from "@/components/Donate";
 import Link from "next/link";
 
 const PAGES = [
+  { href: "/accounts", label: "Accounts", what: "Balances, linked banks and imported accounts." },
+  { href: "/data-privacy", label: "Data & privacy", what: "What is stored, export, import history and deleting your data." },
   { href: "/debt", label: "Debt", what: "What you owe, what you're paying and what it costs." },
 ];
 
-// What isn't in the main menu: Debt, connecting your AI and supporting PocketPlan.
+// What isn't in the phone bar: Accounts, Data & privacy, Debt, connecting your AI and supporting PocketPlan.
 export default function More() {
   return (
     <div className="max-w-2xl space-y-4">

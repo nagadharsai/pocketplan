@@ -2,10 +2,14 @@ import Link from "next/link";
 import { DebtFields } from "@/components/DebtFields";
 import { PageDates } from "@/components/PageDates";
 import { allRows, getUser, loanPayments, today } from "@/lib/data";
-import { debtFacts, debtMonths, monthsAfter, payoff, type DebtRow } from "@/lib/debt";
+import { debtFacts, debtMonths, monthsAfter, monthsUntil, payoff, strategy, type DebtRow } from "@/lib/debt";
 import { dateLabel, money0, monthStart, plural, ymd } from "@/lib/format";
 
-type Acct = { id: string; name: string; custom_name: string | null; type: string; subtype: string | null; balance: number | null; apr: number | null; debt_payment: number | null };
+type Acct = { id: string; name: string; custom_name: string | null; type: string; subtype: string | null; balance: number | null; apr: number | null; debt_payment: number | null;
+  promo_apr?: number | null; promo_ends?: string | null; min_payment?: number | null; due_day?: number | null; statement_balance?: number | null };
+const BASE = "id, name, custom_name, type, subtype, balance:home_balance, apr, debt_payment";
+const EXTRA = `${BASE}, promo_apr, promo_ends, min_payment, due_day, statement_balance`;
+const n = (v: unknown) => (v == null ? null : Number(v));
 const KIND: Record<string, string> = { student: "Student loan", auto: "Car loan", mortgage: "Mortgage" };
 const span = (months: number) => (months < 12 ? plural(months, "month") : `${plural(Math.floor(months / 12), "year")}${months % 12 ? `, ${plural(months % 12, "month")}` : ""}`);
 
@@ -23,10 +27,12 @@ export default async function Debt({ searchParams }: { searchParams: Promise<{ f
   // The window for the totals and chart: the last 12 months, or the dates picked. Balances and payoffs are always as of today.
   const custom = !!(from || to);
   const start = from || yearAgo, end = to || ymd(now);
-  const [{ data }, loans] = await Promise.all([
-    supabase.from("accounts").select("id, name, custom_name, type, subtype, balance:home_balance, apr, debt_payment").eq("user_id", uid).in("type", ["credit", "loan"]),
+  const [first, loans] = await Promise.all([
+    supabase.from("accounts").select(EXTRA).eq("user_id", uid).in("type", ["credit", "loan"]),
     loanPayments(supabase, uid, start, end),
   ]);
+  // Before migration 0033 runs, the extra columns are missing: fall back to the original ones.
+  const { data } = first.error ? await supabase.from("accounts").select(BASE).eq("user_id", uid).in("type", ["credit", "loan"]) : first;
   const accounts = (data ?? []) as Acct[];
   const debts = accounts.map((a) => ({ ...a, owed: Math.abs(Number(a.balance ?? 0)) })).filter((a) => a.owed >= 1);
 
@@ -59,9 +65,12 @@ export default async function Debt({ searchParams }: { searchParams: Promise<{ f
     // A card's payment often just clears new spending, so only what the user typed predicts its payoff.
     const payment = d.debt_payment != null ? Number(d.debt_payment) : d.type === "loan" && f.usualPayment >= 1 ? f.usualPayment : null;
     const apr = d.apr == null ? null : Number(d.apr);
-    const plan = payoff(d.owed, apr, payment);
-    const faster = plan && !plan.never ? payoff(d.owed, apr, payment! + 50) : null;
-    return { ...d, f, rangeInterest, payment, apr, plan, faster, monthlyInterest: apr == null ? null : (d.owed * apr) / 1200 };
+    const promoLeft = d.promo_apr != null ? monthsUntil(ymd(now), d.promo_ends) : 0;
+    const promo = promoLeft > 0 ? { apr: Number(d.promo_apr), months: promoLeft } : null;
+    const plan = payoff(d.owed, apr, payment, promo);
+    const faster = plan && !plan.never ? payoff(d.owed, apr, payment! + 50, promo) : null;
+    const rateNow = promo ? promo.apr : apr;
+    return { ...d, f, rangeInterest, payment, apr, promo, plan, faster, minimum: n(d.min_payment), monthlyInterest: rateNow == null ? null : (d.owed * rateNow) / 1200 };
   }).sort((a, b) => (b.apr ?? -1) - (a.apr ?? -1) || b.owed - a.owed);
 
   const owed = debts.reduce((s, d) => s + d.owed, 0);
@@ -74,6 +83,12 @@ export default async function Debt({ searchParams }: { searchParams: Promise<{ f
   const toGo = items.reduce((s, d) => s + (d.plan && !d.plan.never ? d.plan.interest : 0), 0);
   const known = items.filter((d) => d.plan && !d.plan.never).length;
   const worst = items.find((d) => d.apr != null);
+  // Avalanche versus snowball, when every debt has a rate and a minimum: the same total each month, split two ways.
+  const planned = items.every((d) => d.apr != null && d.minimum != null) && items.length > 1
+    ? items.map((d) => ({ id: d.id, balance: d.owed, apr: d.apr!, minimum: d.minimum!, promo: d.promo })) : null;
+  const budget = planned ? Math.max(planned.reduce((s, d) => s + d.minimum, 0), items.reduce((s, d) => s + (d.payment ?? d.minimum ?? 0), 0)) : 0;
+  const compare = planned ? { avalanche: strategy(planned, budget, "avalanche"), snowball: strategy(planned, budget, "snowball") } : null;
+  const nameOf = new Map(items.map((d) => [d.id, d.custom_name || d.name]));
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -138,13 +153,42 @@ export default async function Debt({ searchParams }: { searchParams: Promise<{ f
               {d.plan?.never && <p className="text-bad">This payment doesn&apos;t cover the interest, so the balance won&apos;t go down.</p>}
               {d.plan && !d.plan.never && <p>Paid off in <span className="font-medium">{span(d.plan.months)}</span> ({dateLabel(`${monthsAfter(ymd(now), d.plan.months)}-01`, { month: "short", year: "numeric" })}), with <span className="font-medium">{money0(d.plan.interest)}</span> of interest still to pay.</p>}
               {d.plan && !d.plan.never && d.faster && !d.faster.never && d.plan.months - d.faster.months >= 1 && <p className="text-muted">Paying {money0(50)} more a month: {span(d.plan.months - d.faster.months)} sooner, {money0(d.plan.interest - d.faster.interest)} less interest.</p>}
+              {d.promo && <p>Promotional rate of {d.promo.apr}% for {span(d.promo.months)} more, then {d.apr ?? "the normal"}{d.apr != null ? "%" : " rate"}. The payoff date counts both.</p>}
+              {(d.due_day != null || d.minimum != null || d.statement_balance != null) && (
+                <p className="text-muted">
+                  {[d.statement_balance != null && `Statement balance ${money0(Number(d.statement_balance))}`, d.minimum != null && `minimum ${money0(d.minimum)}`, d.due_day != null && `due on day ${d.due_day} of each month`].filter(Boolean).join(", ")}.
+                </p>
+              )}
               {d.apr == null && <p className="text-muted">Add the rate from your statement to see when this is paid off and what it will cost.</p>}
               {d.apr != null && d.payment == null && <p className="text-muted">Add what you pay each month to see when this is paid off.</p>}
             </div>
-            <DebtFields id={d.id} apr={d.apr} payment={d.debt_payment == null ? null : Number(d.debt_payment)} guess={d.f.usualPayment} />
+            <DebtFields id={d.id} guess={d.f.usualPayment} details={{ apr: d.apr, payment: n(d.debt_payment), promoApr: n(d.promo_apr), promoEnds: d.promo_ends ?? null, minimum: d.minimum, dueDay: n(d.due_day), statement: n(d.statement_balance) }} />
           </section>
         ))}
       </div>
+      {compare && (
+        <section className="card p-5 md:p-6 space-y-3" aria-labelledby="compare">
+          <h2 id="compare" className="card-title">Two ways to pay {money0(budget)} a month</h2>
+          <p className="text-sm text-muted">Every minimum is paid, and the rest goes to one debt at a time. When one is paid off, its payment moves to the next. Assumes no new spending and rates that don&apos;t change.</p>
+          <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3">
+            {([["avalanche", "Highest rate first", "Usually the least interest."], ["snowball", "Smallest balance first", "Clears a debt sooner, which some find easier to keep up."]] as const).map(([k, title, why]) => {
+              const r = compare[k];
+              return (
+                <div key={k} className="rounded-xl border border-line p-4 space-y-1 text-sm">
+                  <div className="font-medium">{title}</div>
+                  <div className="text-muted">{why}</div>
+                  {r ? <>
+                    <p>Debt-free in <span className="font-medium">{span(r.months)}</span>, with <span className="font-medium tabular">{money0(r.interest)}</span> of interest.</p>
+                    <p className="text-muted">Order: {r.order.map((id) => nameOf.get(id)).join(", ")}.</p>
+                  </> : <p className="text-bad">At {money0(budget)} a month the balances don&apos;t go down.</p>}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {!compare && items.length > 1 && <p className="text-sm text-muted px-1">Add a rate and a minimum payment to every debt to compare paying the highest rate first with the smallest balance first.</p>}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/accounts/add" className="btn">Add a debt</Link>
         <p className="text-xs text-muted">Estimates from what you entered. A rate can change, and new spending on a card changes the date. Not financial advice.</p>

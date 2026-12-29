@@ -11,7 +11,7 @@ export async function POST(req: Request) {
 
   const body = (await req.json().catch(() => null)) as { values?: Record<string, unknown>; test?: boolean } | null;
   if (!body?.values || typeof body.values !== "object") return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
-  const { clean, errors } = validate(body.values);
+  const { clean, errors } = validate(body.values, currentEnv().SUPABASE_DB_URL);
   // Before anyone has signed in, keys go in and get fixed freely on this computer. After that, changing a saved one needs a sign-in.
   if (!signedIn && Object.keys(clean).some((k) => !isPlaceholder(currentEnv()[k] ?? "")) && (await hasUsers())) return NextResponse.json({ error: "Sign in to change saved keys." }, { status: 403 });
   if (Object.keys(errors).length) return NextResponse.json({ errors }, { status: 400 });

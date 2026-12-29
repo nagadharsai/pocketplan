@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, ChartPie, ClipboardList, Ellipsis, House, Landmark, MessageCircle, Monitor, Moon, Sun } from "lucide-react";
+import { ArrowLeftRight, ChartPie, ClipboardList, Ellipsis, House, Landmark, ListChecks, MessageCircle, Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
 import Link from "next/link";
 import type { ComponentType } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -11,22 +11,30 @@ import { DonateLink, DonatePrompt } from "@/components/Donate";
 
 // Spending holds Budgets and Recurring as tabs, Plan holds Optimize, Bonuses and Cards, More holds the rest. Every page keeps its own URL.
 type Icon = ComponentType<{ size?: number; strokeWidth?: number }>;
+// Overview, Transactions, Review and Data & privacy lead. The phone bar has room for six, so Accounts and
+// Data & privacy sit under More there (PHONE).
 const LINKS: { href: string; label: string; icon: Icon }[] = [
-  { href: "/", label: "Home", icon: House },
+  { href: "/", label: "Overview", icon: House },
+  { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
+  { href: "/review", label: "Review", icon: ListChecks },
   { href: "/spending", label: "Spending", icon: ChartPie },
-  { href: "/transactions", label: "Activity", icon: ArrowLeftRight },
   { href: "/plan", label: "Plan", icon: ClipboardList },
   { href: "/accounts", label: "Accounts", icon: Landmark },
+  { href: "/data-privacy", label: "Data & privacy", icon: ShieldCheck },
   { href: "/more", label: "More", icon: Ellipsis },
 ];
+const PHONE = new Set(["/", "/transactions", "/review", "/spending", "/plan", "/more"]);
+const PHONE_LABEL: Record<string, string> = { "/": "Home", "/transactions": "Activity" };
 const SPENDING = [{ href: "/spending", label: "Overview" }, { href: "/budgets", label: "Budgets" }, { href: "/recurring", label: "Recurring" }];
 const PLAN = [{ href: "/plan", label: "Money plan" }, { href: "/optimize", label: "Optimize" }, { href: "/bonuses", label: "Bonuses" }, { href: "/cards", label: "Cards" }];
 const under = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
 const tabsOf = (path: string) => [SPENDING, PLAN].find((g) => g.some((t) => under(path, t.href)));
 const sectionOf = (path: string) => (SPENDING.some((t) => under(path, t.href)) ? "/spending" : PLAN.some((t) => under(path, t.href)) ? "/plan" : LINKS.find((l) => under(path, l.href))?.href ?? (under(path, "/connect-ai") || under(path, "/debt") ? "/more" : undefined));
+// On the phone, pages without their own tab light up More.
+const phoneSection = (section?: string) => (section && !PHONE.has(section) ? "/more" : section);
 
 const TITLES: Record<string, string> = {
-  "/": "Home", "/transactions": "Activity", "/spending": "Spending", "/budgets": "Budgets", "/recurring": "Recurring", "/plan": "Money plan",
+  "/": "Overview", "/transactions": "Transactions", "/review": "Review", "/data-privacy": "Data & privacy", "/spending": "Spending", "/budgets": "Budgets", "/recurring": "Recurring", "/plan": "Money plan",
   "/optimize": "Optimize", "/bonuses": "Bonuses", "/cards": "Cards", "/accounts": "Accounts", "/accounts/add": "Add accounts", "/settings": "Settings", "/more": "More", "/debt": "Debt", "/connect-ai": "Connect your AI", "/go-live": "Use your real bank",
 };
 
@@ -36,7 +44,7 @@ export function Nav() {
   const section = sectionOf(path);
   return (
     <>
-    <PhoneBar section={section} />
+    <PhoneBar section={phoneSection(section)} />
     <nav className="hidden md:flex flex-col gap-0.5" aria-label="Main">
       {LINKS.map(({ href, label, icon: Icon }) => {
         const active = href === section;
@@ -91,10 +99,10 @@ function PhoneBar({ section }: { section?: string }) {
   const cell = "flex flex-col items-center gap-0.5 text-[11px] py-1.5 rounded-xl";
   return (
     <nav aria-label="Main" className="fixed bottom-0 inset-x-0 z-30 md:hidden bg-surface border-t border-line grid grid-cols-7 px-1 pt-1 pb-[max(6px,env(safe-area-inset-bottom))]">
-      {LINKS.map(({ href, label, icon: Icon }) => (
-        <Link key={href} href={href} prefetch aria-current={href === section ? "page" : undefined} className={`${cell} ${href === section ? "text-ink font-medium" : "text-muted"}`}>
+      {LINKS.filter((l) => PHONE.has(l.href)).map(({ href, label, icon: Icon }) => (
+        <Link key={href} href={href} prefetch aria-label={label} aria-current={href === section ? "page" : undefined} className={`${cell} ${href === section ? "text-ink font-medium" : "text-muted"}`}>
           <Icon size={21} strokeWidth={href === section ? 2 : 1.6} />
-          {label}
+          <span aria-hidden="true">{PHONE_LABEL[href] ?? label}</span>
         </Link>
       ))}
       <button onClick={assistant.toggle} className={`${cell} text-brand ${assistant.open ? "font-medium" : ""}`}>

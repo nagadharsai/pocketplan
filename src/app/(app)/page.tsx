@@ -10,8 +10,10 @@ import { PayFound } from "@/components/PayFound";
 import { PayQuestion } from "@/components/PayQuestion";
 import { SyncButton } from "@/components/PlaidButtons";
 import { TxnList } from "@/components/TxnList";
+import { PocketOverview } from "@/components/PocketOverview";
+import { overviewTrend } from "@/lib/overview-trend";
 import { WeekCard } from "@/components/WeekCard";
-import { categories, getUser, moneyByMonth, today, TXN_SELECT, withAccountNames, type Txn } from "@/lib/data";
+import { categories, getUser, moneyByMonth, spendByDay, today, TXN_SELECT, withAccountNames, type Txn } from "@/lib/data";
 import { dateLabel, money0, monthStart, ymd } from "@/lib/format";
 import { deterministicMoves, ladder } from "@/lib/plan";
 import { myPlanFacts } from "@/lib/plan-facts";
@@ -68,13 +70,14 @@ export default async function Dashboard() {
   const checks = (fetchChecks(supabase, uid, day) as Promise<Checks>).catch(() => ({ rows: [], total: 0 })); // starts now, beside the queries below
 
   // Own rows only: an account a partner shares is on the Accounts page, not in your totals.
-  const [{ data: recent }, { data: accounts }, { data: noRate }, { data: bills }, rows, cats] = await Promise.all([
+  const [{ data: recent }, { data: accounts }, { data: noRate }, { data: bills }, rows, cats, daily] = await Promise.all([
     supabase.from("transactions").select(TXN_SELECT).eq("user_id", uid).order("date", { ascending: false }).order("id").limit(5),
     supabase.from("accounts").select("type, subtype, current_balance:home_balance, included").eq("user_id", uid),
     supabase.rpc("fx_missing"),
     supabase.from("recurring").select("id, merchant_name, logo_url, average_amount:home_average, next_date").eq("user_id", uid).eq("active", true).eq("is_income", false).neq("status", "TOMBSTONED").gte("next_date", day).lte("next_date", soon).order("next_date").limit(4),
-    moneyByMonth(supabase, ymd(monthStart(now))),
+    moneyByMonth(supabase, ymd(monthStart(now)), day),
     categories(),
+    spendByDay(supabase, ymd(monthStart(now, -1)), day).catch(() => null),
   ]);
 
   if (!accounts?.length) return <EmptyBank />;
@@ -94,13 +97,18 @@ export default async function Dashboard() {
   ].filter((t) => t.value != null);
 
   const pic = moneyPicture(rows, cats, ymd(monthStart(now)).slice(0, 7), null);
-  const monthName = dateLabel(day, { month: "long" });
+  const trend = daily ? overviewTrend(daily, day) : null;
 
   return (
     <div className="space-y-4 max-w-4xl">
       <GoLiveCard country={profile?.country} userId={user?.id} />
       {!profile?.country && <CountryBanner profile={profile ?? {}} />}
       {!!noRate?.length && <p className="card px-5 py-3 text-sm text-muted">Totals leave out money in {(noRate as string[]).join(", ")}. No exchange rate is available for it.</p>}
+
+      <PocketOverview day={day} trend={trend} picture={{
+        spent: pic.spent, income: pic.income, left: pic.left,
+        slices: pic.slices.map(({ label, amount }) => ({ label, amount })),
+      }} />
 
       <section className={`card overflow-hidden grid grid-cols-2 ${tiles.length >= 4 ? "@3xl:grid-cols-4" : tiles.length === 3 ? "@3xl:grid-cols-3" : ""}`}>
         {tiles.map((t) => (
@@ -116,49 +124,24 @@ export default async function Dashboard() {
       <Suspense fallback={null}><HomeCheck checks={checks} /></Suspense>
       <WeekCard />
 
-      <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 items-start">
-        <section className="card p-5 space-y-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-sm text-muted">Spent in {monthName}</span>
-            <Link href="/spending" className="text-sm text-muted hover:text-ink">See all</Link>
-          </div>
-          <p className="text-2xl font-semibold tabular tracking-[-0.02em]">{money0(pic.spent)}</p>
-          {pic.spent > 0 ? (
-            <>
-              <div className="flex h-2 gap-0.5 rounded-full overflow-hidden" aria-hidden>
-                {pic.slices.map((s) => <div key={s.label} style={{ width: `${(s.amount / pic.spent) * 100}%`, background: s.color }} />)}
-              </div>
-              <ul className="space-y-1.5 text-sm">
-                {pic.slices.slice(0, 3).map((s) => (
-                  <li key={s.label} className="flex justify-between gap-3">
-                    <span className="flex items-center gap-2 min-w-0"><span className="size-2 rounded-full shrink-0" style={{ background: s.color }} /><span className="truncate">{s.label}</span></span>
-                    <span className="tabular text-muted">{money0(s.amount)}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : <p className="text-sm text-muted">Nothing yet this month.</p>}
-        </section>
-
-        <section className="card p-5 space-y-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-sm text-muted">Coming up</span>
-            <Link href="/recurring" className="text-sm text-muted hover:text-ink">See all</Link>
-          </div>
-          {bills?.length ? (
-            <ul className="space-y-2.5">
-              {bills.map((b) => (
-                <li key={b.id as string} className="flex items-center gap-3 text-sm">
-                  <Merchant name={b.merchant_name as string} logo={b.logo_url as string | null} />
-                  <span className="flex-1 min-w-0 truncate">{(b.merchant_name as string).replace(/\s*\(\s*\)\s*$/, "")}</span>
-                  <span className="text-muted shrink-0">{dateLabel(b.next_date as string, { month: "short", day: "numeric" })}</span>
-                  <span className="tabular shrink-0 w-16 text-right">{money0(Number(b.average_amount))}</span>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="text-sm text-muted">Nothing due in the next 2 weeks.</p>}
-        </section>
-      </div>
+      <section className="card p-5 space-y-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-sm text-muted">Coming up</span>
+          <Link href="/recurring" className="text-sm text-muted hover:text-ink">See all</Link>
+        </div>
+        {bills?.length ? (
+          <ul className="space-y-2.5">
+            {bills.map((b) => (
+              <li key={b.id as string} className="flex items-center gap-3 text-sm">
+                <Merchant name={b.merchant_name as string} logo={b.logo_url as string | null} />
+                <span className="flex-1 min-w-0 truncate">{(b.merchant_name as string).replace(/\s*\(\s*\)\s*$/, "")}</span>
+                <span className="text-muted shrink-0">{dateLabel(b.next_date as string, { month: "short", day: "numeric" })}</span>
+                <span className="tabular shrink-0 w-16 text-right">{money0(Number(b.average_amount))}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-muted">Nothing due in the next 2 weeks.</p>}
+      </section>
 
       <section className="card overflow-hidden">
         <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-2">

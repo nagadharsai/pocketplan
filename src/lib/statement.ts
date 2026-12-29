@@ -157,10 +157,20 @@ export function withKeys(rows: Omit<Row, "key">[], ids?: (string | undefined)[])
   });
 }
 
-export function applyMapping(t: Table, m: Mapping, locale: string): { rows: Row[]; skipped: number } {
+export function applyMapping(t: Table, m: Mapping, locale: string): { rows: Row[]; skipped: number; pending: number } {
   const out: Omit<Row, "key">[] = [];
   let skipped = 0;
+  let pending = 0;
+  // Ignore explicit pending markers before numbering otherwise identical transactions.
+  // Merchant descriptions and categories are not reliable posting indicators.
+  const statuses = t.header.map((h, i) => /^(?:(?:transaction|posting)[ _-]?)?status$/i.test(h.trim()) ? i : -1).filter((i) => i >= 0);
+  const flag = t.header.findIndex((h) => /^(?:is[ _-]?)?pending$/i.test(h.trim()));
   for (const r of t.rows) {
+    if (statuses.some((i) => /^(?:pending|processing|authori[sz]ed|pending posting)$/i.test((r[i] ?? "").trim())) ||
+        (flag >= 0 && /^(?:1|true|yes|y|pending)$/i.test((r[flag] ?? "").trim()))) {
+      pending++;
+      continue;
+    }
     const date = m.date >= 0 ? parseDate(r[m.date] ?? "", m.order) : null;
     let amount: number | null = null;
     if (m.amount >= 0) {
@@ -179,7 +189,7 @@ export function applyMapping(t: Table, m: Mapping, locale: string): { rows: Row[
       out.push({ date, amount: Math.round(amount * 100) / 100, name: name || "Imported transaction", ...(category && { category }) });
     }
   }
-  return { rows: withKeys(out), skipped };
+  return { rows: withKeys(out), skipped, pending };
 }
 
 // OFX 1.x (SGML, unclosed tags) and 2.x (XML). TRNAMT is negative for money out. FITID is the bank's own id.

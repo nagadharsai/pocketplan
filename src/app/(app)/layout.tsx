@@ -1,11 +1,12 @@
 import { Settings } from "lucide-react";
 import { AutoSync } from "@/components/AutoSync";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AssistantProvider } from "@/components/Assistant";
 import { Logo } from "@/components/Logo";
 import { MoneyProvider } from "@/components/Money";
+import { PrivacyProvider } from "@/components/PrivacyMask";
 import { Nav, PageTitle, SectionTabs, ThemeToggle, TimeZoneCookie } from "@/components/Nav";
 import { countryOf } from "@/lib/countries";
 import { getUser, userTz } from "@/lib/data";
@@ -36,8 +37,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return now - synced > 6 * 3600e3 || (synced - Date.parse(i.created_at) < 4 * 3600e3 && now - synced > 10 * 60e3);
   });
   const cards = countryOf(profile?.country).cards;
+  const jar = await cookies();
   return (
     <MoneyProvider fmt={{ ...fmtFor(profile), tz }}>
+    <PrivacyProvider hide={jar.get("pp_hide")?.value === "1"} paused={jar.get("pp_motion")?.value === "1"}>
     <AssistantProvider aiMode={modeOf(user?.user_metadata)}>
       <TimeZoneCookie />
       <AutoSync due={due} />
@@ -51,7 +54,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="hidden md:block mt-auto px-3 space-y-3">
           {update && <Link href="/settings#improve" className="block text-sm underline underline-offset-4">A new version of PocketPlan is ready</Link>}
           <ThemeToggle />
-          <p className="text-[11px] text-muted leading-relaxed">PocketPlan is a personal project. Bank data comes from Plaid.</p>
+          <p className="text-[11px] text-muted leading-relaxed">Statement imports update when you add a file. Linked banks refresh separately.</p>
         </div>
       </aside>
       <div className="flex-1 min-w-0 md:py-3 md:pr-3">
@@ -59,6 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <main className="@container bg-canvas md:rounded-3xl px-4 md:px-6 pt-6 pb-24 md:pb-6 min-h-[calc(100vh-80px)]"><SectionTabs cards={cards} />{children}</main>
       </div>
     </AssistantProvider>
+    </PrivacyProvider>
     </MoneyProvider>
   );
 }
