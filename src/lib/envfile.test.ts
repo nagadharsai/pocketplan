@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, parseEnv, readEnv, updateEnvText, validate, writeEnvLocal } from "./envfile.ts";
+import { describe, parseEnv, readEnv, updateEnvText, validate, writeEnvLocal, withPassword } from "./envfile.ts";
 
 // parse: comments, quotes, export
 assert.deepEqual(parseEnv("# c\nA=1\nexport B='two words'\nC=\"x\" \nD=v # note\n"), { A: "1", B: "two words", C: "x", D: "v" });
@@ -55,3 +55,15 @@ const db = validate({ SUPABASE_DB_URL: "postgresql://postgres.abc:[YOUR-PASSWORD
 assert.equal(db.clean.SUPABASE_DB_URL, "postgresql://postgres.abc:p%40ss%20w%2Frd@aws-0-us-east-1.pooler.supabase.com:5432/postgres");
 assert.equal("SUPABASE_DB_PASSWORD" in db.clean, false);
 assert.ok(validate({ SUPABASE_DB_URL: "postgresql://postgres.abc:[YOUR-PASSWORD]@h.pooler.supabase.com:5432/postgres" }).errors.SUPABASE_DB_URL);
+
+// A new password typed on its own, once the connection string is saved, replaces the saved one's password.
+{
+  const saved = "postgresql://postgres.abc:old%40pw@aws-0-us-east-1.pooler.supabase.com:5432/postgres";
+  const r = validate({ SUPABASE_DB_PASSWORD: "n3w p@ss" }, saved);
+  assert.equal(r.clean.SUPABASE_DB_URL, "postgresql://postgres.abc:n3w%20p%40ss@aws-0-us-east-1.pooler.supabase.com:5432/postgres");
+  const placeholder = validate({ SUPABASE_DB_PASSWORD: "abc123" }, "postgresql://postgres.abc:[YOUR-PASSWORD]@h.pooler.supabase.com:5432/postgres");
+  assert.equal(placeholder.clean.SUPABASE_DB_URL, "postgresql://postgres.abc:abc123@h.pooler.supabase.com:5432/postgres");
+  assert.deepEqual(validate({ SUPABASE_DB_PASSWORD: "abc" }).clean, {}); // nothing saved yet: still nothing to save
+  assert.equal(withPassword("not a url", "x"), null);
+  console.log("password only ok");
+}
