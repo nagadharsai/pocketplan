@@ -19,11 +19,13 @@ export function cell(v: string | number | null | undefined) {
 export function toCsv(rows: readonly ExportRow[], home: string) {
   const lines = [HEAD.join(",")];
   for (const r of rows) {
+    // The amount is built here from a number, so it is written as is and never gets a formula guard.
+    const amount = Number(r.amount).toFixed(2);
     lines.push([
-      r.date, r.custom_name || r.name, r.merchant_name, Number(r.amount).toFixed(2), (r.currency ?? home).toUpperCase(),
-      r.category?.label, r.account ? r.account.custom_name || r.account.name : "", r.note,
-      r.manual ? "Manual or imported" : "Linked bank", r.pending ? "Pending" : r.ignored ? "Hidden" : "Posted",
-    ].map(cell).join(","));
+      cell(r.date), cell(r.custom_name || r.name), cell(r.merchant_name), amount, cell((r.currency ?? home).toUpperCase()),
+      cell(r.category?.label), cell(r.account ? r.account.custom_name || r.account.name : ""), cell(r.note),
+      cell(r.manual ? "Manual or imported" : "Linked bank"), cell(r.pending ? "Pending" : r.ignored ? "Hidden" : "Posted"),
+    ].join(","));
   }
   return lines.join("\r\n") + "\r\n";
 }
