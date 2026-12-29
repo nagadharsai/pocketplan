@@ -98,7 +98,7 @@ export function SetupChecklist({ signedIn }: { signedIn: boolean }) {
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold">{!data ? "Set up PocketPlan" : !next ? "You're all set" : `Step ${required.indexOf(next) + 1} of ${required.length}: ${next.title}`}</h1>
             <p className="text-sm text-muted">
-              {!data ? "Checking what's connected… " : !next ? "Open PocketPlan and sign in with your email. " : "It's free. Follow the steps below and paste each key in. "}
+              {!data ? "Checking what's connected… " : !next ? "Open PocketPlan and sign in with your email. " : canSkipBank ? "Your database is ready. You can import statements without bank keys or set up a connection below. " : "Complete the database steps below. "}
               Your keys stay on this computer.
             </p>
           </div>
@@ -121,7 +121,7 @@ export function SetupChecklist({ signedIn }: { signedIn: boolean }) {
             ) : (
               data && <Link href="/" className="btn-primary">Open PocketPlan</Link>
             )}
-            {canSkipBank && <Link href="/" className="btn">Skip: use made-up data</Link>}
+            {canSkipBank && <Link href="/" className="btn">Continue without bank keys</Link>}
             <button className="text-sm text-muted hover:text-ink inline-flex items-center gap-1.5" disabled={checking} onClick={() => load()}>
               <RefreshCw size={14} className={checking ? "animate-spin" : ""} /> {checking ? "Checking" : "Check again"}
             </button>
@@ -164,7 +164,7 @@ export function SetupChecklist({ signedIn }: { signedIn: boolean }) {
         )}
 
         <p className="text-xs text-muted text-center px-4 pt-2">
-          Keys are saved to <code>.env.local</code> next to Start broke.command. This page only ever shows whether each one is saved.
+          Keys are saved to <code>.env.local</code> in the PocketPlan folder. This page only ever shows whether each one is saved.
         </p>
       </div>
     </main>

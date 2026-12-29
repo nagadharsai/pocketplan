@@ -133,8 +133,6 @@ PACME PAYROLL
 if (qif.kind === "qif") assert.deepEqual(brief(qif.rows), [["2026-10-02", 42.1, "SAFEWAY"], ["2026-10-15", -2000, "ACME PAYROLL"]]);
 else assert.fail("qif");
 
-console.log("statement ok");
-
 // A Category column (Chase-style) comes through on each row and maps to PocketPlan's keys.
 {
   const c = csv("Date,Description,Category,Amount\n11/08/2026,Comcast,Bills & Utilities,-65.00\n11/07/2026,Whole Foods,Groceries,-72.24\n11/06/2026,Northwind Payroll,Paycheck,2150.00\n", "en-US");
@@ -146,3 +144,24 @@ console.log("statement ok");
   assert.equal(categoryKey(""), null);
   assert.equal(categoryKey("Miscellaneous"), null);
 }
+
+// Only explicit pending fields count. The eventual posting keeps the same import key.
+{
+  const header = "Date,Description,Amount,Transaction Status,Is Pending";
+  const posted = "2026-11-05,Pending Books,-12.50,Posted,false";
+  const snapshot = csv([header, "2026-11-05,Pending Books,-12.50,Pending,false", posted,
+    "2026-11-05,One,-2,Processing,", "2026-11-05,Two,-3,,YES", "2026-11-05,Three,-4,,1"].join("\n"), "en-US");
+  assert.equal(snapshot.pending, 4);
+  assert.equal(snapshot.skipped, 0);
+  assert.deepEqual(snapshot.rows, csv([header, posted].join("\n"), "en-US").rows);
+  assert.deepEqual(brief(snapshot.rows), [["2026-11-05", 12.5, "Pending Books"]]);
+  const later = csv([header, posted, posted].join("\n"), "en-US");
+  assert.equal(later.rows.length, 2);
+  assert.equal(later.rows[0].key, snapshot.rows[0].key);
+  assert.notEqual(later.rows[0].key, later.rows[1].key);
+  const onlyPending = csv("Date,Description,Amount,Status\n2026-11-05,Test,-1,pending", "en-US");
+  assert.equal(onlyPending.pending, 1);
+  assert.equal(onlyPending.rows.length, 0);
+}
+
+console.log("statement ok");
