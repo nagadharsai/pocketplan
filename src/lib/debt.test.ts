@@ -1,6 +1,6 @@
 // Run: node src/lib/debt.test.ts
 import assert from "node:assert/strict";
-import { debtFacts, debtMonths, isInterest, monthsAfter, payoff, type DebtRow } from "./debt.ts";
+import { debtFacts, debtMonths, isInterest, monthsAfter, monthsUntil, payoff, strategy, type DebtRow } from "./debt.ts";
 
 // A $1,000 debt at 12% (1% a month), $100 a month: the textbook answer is 11 months, about $59 of interest.
 const p = payoff(1000, 12, 100)!;
@@ -35,3 +35,37 @@ assert.equal(debtFacts(rows, "c", ["2026-09"]).carrying, false); // interest lon
 assert.ok(isInterest({ plaid_category: null, name: "INTEREST CHARGE ON PURCHASES" }));
 
 console.log("debt: ok");
+
+// Promotional rates, months until a promo ends, and avalanche versus snowball. Invented balances only.
+{
+  // 0% for 6 months on $1,200 at $100: 6 months interest-free, then 12% on what is left.
+  const promo = payoff(1200, 12, 100, { apr: 0, months: 6 })!;
+  const plain = payoff(1200, 12, 100)!;
+  assert.equal(promo.never, false);
+  assert.ok(promo.interest < plain.interest);
+  assert.ok(promo.months <= plain.months);
+  // A payment that covers the promo interest but not the normal rate never clears it.
+  assert.equal(payoff(10000, 30, 200, { apr: 0, months: 3 })!.never, true);
+  // An ended promo is the same as none.
+  assert.deepEqual(payoff(1000, 12, 100, { apr: 0, months: 0 }), payoff(1000, 12, 100));
+
+  assert.equal(monthsUntil("2040-03-15", "2040-09-15"), 6);
+  assert.equal(monthsUntil("2040-03-15", "2040-09-14"), 5);
+  assert.equal(monthsUntil("2040-03-15", "2040-01-01"), 0);
+  assert.equal(monthsUntil("2040-03-15", null), 0);
+  assert.equal(monthsUntil("2040-01-31", "2040-02-29"), 0); // leap day, not yet a whole month
+
+  const debts = [
+    { id: "small", balance: 500, apr: 10, minimum: 25 },
+    { id: "big", balance: 3000, apr: 25, minimum: 75 },
+  ];
+  const av = strategy(debts, 300, "avalanche")!;
+  const sb = strategy(debts, 300, "snowball")!;
+  assert.deepEqual(sb.order, ["small", "big"]); // smallest balance clears first
+  assert.ok(av.interest <= sb.interest, `${av.interest} ${sb.interest}`); // highest rate first never costs more
+  assert.ok(av.months > 0 && sb.months > 0);
+  assert.equal(strategy(debts, 50, "avalanche"), null); // below the minimums
+  assert.equal(strategy([{ id: "x", balance: 10000, apr: 30, minimum: 10 }], 10, "avalanche"), null); // never shrinks
+  assert.deepEqual(strategy([], 100, "snowball"), { order: [], months: 0, interest: 0 });
+}
+console.log("debt promo ok");
